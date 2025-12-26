@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Maritime 4:20 Tracker (Fixed Queue)</title>
+<style>
+    :root {
+        --text-main: #e0e0e0;
+        --accent: #4ade80;
+        --accent-dim: #166534;
+        --wizard-purple: #9d4edd;
+        --bong-green: #2ecc71;
+        --font-mono: 'Courier New', Courier, monospace;
+        --font-sans: 'Verdana', sans-serif;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+        background: radial-gradient(circle at 50% 120%, #2b3a42, #1c1c1c 40%, #000000 100%);
+        color: var(--text-main);
+        font-family: var(--font-sans);
+        height: 100vh;
+        width: 100vw;
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+    }
+
+    /* FIREBALL OVERLAY */
+    .fireball-overlay {
+        position: absolute; top:0; left:0; width:100%; height:100%;
+        background: radial-gradient(circle, rgba(255,85,0,0.6) 0%, rgba(255,0,0,0) 70%);
+        opacity: 0; pointer-events: none; z-index: 20; transition: opacity 0.05s;
+    }
+    body.fireball-active .fireball-overlay { opacity: 1; }
+
+    /* --- FULL SCREEN BACKGROUND --- */
+    .fullscreen-wrapper {
+        position: relative;
+        z-index: 10;
+        width: 100%;
+        height: 100%;
+        
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        
+        background: rgba(0, 0, 0, 0.2);
+        backdrop-filter: blur(5px);
+    }
+
+    /* --- SCALER WRAPPER --- */
+    .ui-scaler {
+        width: 100%;
+        height: 100%;
+        display: flex;
+        flex-direction: column;
+        
+        /* 50% Scale */
+        transform: scale(0.5); 
+        transform-origin: center center;
+    }
+
+    /* TITLE BAR */
+    .title-bar {
+        text-align: center;
+        padding-top: 3vmin;
+        flex-shrink: 0;
+    }
+    .main-title {
+        font-family: var(--font-mono);
+        color: var(--accent);
+        font-size: 3.5vmin;
+        font-weight: bold;
+        text-transform: uppercase;
+        letter-spacing: 0.5vmin;
+        text-shadow: 0 0 2vmin rgba(74, 222, 128, 0.3);
+    }
+
+    /* ROW 1: CONTENT (Mascot & Timer) */
+    .row-content {
+        flex: 1; 
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 2vmin 5vmin;
+        gap: 5vmin;
+    }
+
+    /* MASCOT BOX */
+    .mascot-box {
+        width: 35vmin; 
+        height: 35vmin; 
+        background: #000;
+        border-radius: 3vmin;
+        border: 0.4vmin solid rgba(74, 222, 128, 0.2);
+        overflow: hidden;
+        flex-shrink: 0;
+        box-shadow: 0 0 5vmin rgba(0,0,0,0.5);
+    }
+    .mascot-video { width: 100%; height: 100%; object-fit: cover; }
+
+    /* TIMER AREA */
+    .timer-area {
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        align-items: flex-start; 
+    }
+
+    .label {
+        font-size: 2vmin;
+        letter-spacing: 0.5vmin;
+        color: #88aa88;
+        text-transform: uppercase;
+        margin-bottom: 1vmin;
+        margin-left: 1vmin;
+    }
+
+    .countdown-display {
+        font-family: var(--font-mono);
+        color: var(--accent);
+        line-height: 1;
+        display: flex;
+        align-items: baseline;
+        text-shadow: 0 0 3vmin rgba(74, 222, 128, 0.4);
+    }
+
+    .time-digits { font-size: 16vmin; font-weight: bold; }
+    .time-sep { font-size: 14vmin; opacity: 0.6; margin: 0 0.5vmin; animation: blink 2s infinite; }
+    .time-ms { font-size: 6vmin; opacity: 0.7; margin-left: 1vmin; width: 8vmin; }
+    
+    .pm-badge {
+        background: var(--accent-dim);
+        color: white;
+        font-size: 2vmin;
+        font-weight: bold;
+        padding: 0.5vmin 2vmin;
+        border-radius: 10vmin;
+        margin-top: 2vmin;
+        margin-left: 10vmin; 
+    }
+
+    .region-text {
+        font-size: 2.5vmin;
+        color: #fff;
+        margin-top: 3vmin;
+        font-weight: 300;
+        margin-left: 1vmin;
+        max-width: 50vw;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    /* ROW 2: CONTROLS BAR */
+    .row-controls {
+        height: auto;
+        min-height: 12vh;
+        background: rgba(10, 15, 10, 0.6);
+        border-top: 1px solid rgba(255,255,255,0.1);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 2vmin 4vmin;
+    }
+
+    .control-group { display: flex; align-items: center; gap: 2vmin; }
+    
+    .ctrl-btn {
+        background: var(--accent-dim);
+        color: white;
+        border: none;
+        padding: 1.2vmin 2.5vmin;
+        border-radius: 1vmin;
+        font-size: 2vmin;
+        cursor: pointer;
+        font-weight: bold;
+    }
+    .ctrl-btn:hover { background: var(--accent); color: black; }
+
+    .big-btn {
+        font-family: var(--font-mono);
+        font-weight: bold;
+        text-transform: uppercase;
+        font-size: 2.2vmin;
+        padding: 1.5vmin 3vmin;
+        border-radius: 1.2vmin;
+        cursor: pointer;
+        display: flex; align-items: center; gap: 1vmin;
+    }
+    
+    .wiz-btn {
+        background: linear-gradient(90deg, #6a0dad, #9d4edd);
+        border: 1px solid #c77dff;
+        color: white;
+        box-shadow: 0 0 2vmin rgba(157, 78, 221, 0.5);
+    }
+    .bong-btn {
+        background: linear-gradient(90deg, #116335, #2ecc71);
+        border: 1px solid #82e0aa;
+        color: white;
+        box-shadow: 0 0 2vmin rgba(46, 204, 113, 0.5);
+    }
+    .wiz-btn:active, .bong-btn:active { transform: scale(0.95); }
+    .wiz-btn.active-state { background: white; color: purple; box-shadow: 0 0 10vmin #ff5500; }
+
+    .vol-label { font-size: 2vmin; color: #88aa88; margin-right: 0.5vmin; }
+    input[type=range] { width: 15vmin; cursor: pointer; }
+    .source-sel { 
+        background: transparent; color: #fff; border: 1px solid #445544; 
+        font-size: 1.8vmin; padding: 0.5vmin; border-radius: 0.5vmin; margin-left: 1vmin; 
+    }
+
+    @keyframes blink { 50% { opacity: 0.3; } }
+
+    /* QUEUE POPUP (UPDATED FOR PROPER HIDING) */
+    .queue-popup {
+        position: absolute; top: 0; right: 0; bottom: 0; width: 400px; max-width: 80vw;
+        background: rgba(10, 15, 10, 0.95);
+        border-left: 1px solid var(--accent);
+        z-index: 50; display: flex; flex-direction: column;
+        
+        /* Updated Animation: Fade + Slide */
+        opacity: 0;
+        visibility: hidden;
+        pointer-events: none;
+        transform: translateX(30px);
+        transition: all 0.3s ease;
+    }
+    
+    .queue-popup.active { 
+        opacity: 1;
+        visibility: visible;
+        pointer-events: all;
+        transform: translateX(0); 
+    }
+
+    .q-head { padding: 20px; font-size: 20px; color: var(--accent); border-bottom: 1px solid #333; }
+    .q-list { overflow-y: auto; flex: 1; }
+    .q-item { padding: 15px 20px; border-bottom: 1px solid #333; display: flex; justify-content: space-between; font-size: 16px; }
+
+    /* --- MOBILE ADJUSTMENT --- */
+    @media (max-aspect-ratio: 1/1) {
+        .row-content { flex-direction: column; text-align: center; }
+        .mascot-box { width: 50vmin; height: 50vmin; margin-bottom: 2vmin; }
+        .timer-area { align-items: center; width: 100%; }
+        .pm-badge { margin-left: 0; }
+        .region-text { max-width: 90vw; white-space: normal; }
+        .row-controls { flex-direction: column; gap: 2vmin; padding: 2vmin; height: auto; }
+        .control-group { width: 100%; justify-content: center; }
+        .big-btn { width: 45%; justify-content: center; font-size: 4vmin; }
+    }
+</style>
+</head>
+<body>
+
+<div class="fireball-overlay"></div>
+
+<div class="fullscreen-wrapper">
+    <div class="ui-scaler">
+        <div class="title-bar">
+            <div class="main-title">Maritime_entertainment world 420 clock</div>
+        </div>
+
+        <div class="row-content">
+            <div class="mascot-box">
+                <video class="mascot-video" autoplay loop muted playsinline>
+                    <source src="pot leaf.mp4" type="video/mp4">
+                </video>
+            </div>
+
+            <div class="timer-area">
+                <div class="label">Time until next 4:20</div>
+                <div class="countdown-display">
+                    <div class="time-digits" id="c-hours">00</div>
+                    <div class="time-sep">:</div>
+                    <div class="time-digits" id="c-mins">00</div>
+                    <div class="time-sep">:</div>
+                    <div class="time-digits" id="c-secs">00</div>
+                    <div class="time-ms" id="c-ms">.00</div>
+                </div>
+                <div class="pm-badge" id="meridiemBadge">PM</div>
+                <div class="region-text" id="targetRegions">Loading Global Schedule...</div>
+            </div>
+        </div>
+
+        <div class="row-controls">
+            <div class="control-group">
+                <button id="toggleMuteBtn" class="ctrl-btn">Mute</button>
+                <button id="toggleQueueBtn" class="ctrl-btn">Show List</button>
+            </div>
+
+            <div class="control-group">
+                <button id="wizardBtn" class="big-btn wiz-btn">🧙‍♂️ Wizard Time</button>
+                <button id="bongBtn" class="big-btn bong-btn">💨 Bong Rippie</button>
+            </div>
+
+            <div class="control-group">
+                <span class="vol-label">Vol:</span>
+                <input type="range" id="volumeSlider" min="0" max="1" step="0.1" value="0.8">
+                <select id="soundSource" class="source-sel">
+                    <option value="wizard">Auto: Wizard</option>
+                    <option value="file">Auto: File</option>
+                </select>
+                <input type="file" id="audioFileInput" accept="audio/*" style="display:none;">
+            </div>
+        </div>
+
+        <div class="queue-popup" id="queueOverlay">
+            <div class="q-head">Global Schedule <span id="apiStatus" style="font-size:0.8em">⚫</span></div>
+            <div class="q-list" id="queueList"></div>
+        </div>
+
+    </div>
+</div>
+
+<script>
+/** APP LOGIC */
+const RAW_ZONES = [ "Africa/Abidjan","Africa/Cairo","Africa/Johannesburg","Africa/Lagos","Africa/Nairobi","America/Anchorage","America/Argentina/Buenos_Aires","America/Bogota","America/Chicago","America/Denver","America/Halifax","America/Los_Angeles","America/Mexico_City","America/New_York","America/Phoenix","America/Sao_Paulo","America/St_Johns","America/Toronto","America/Vancouver","Asia/Bangkok","Asia/Dubai","Asia/Hong_Kong","Asia/Jakarta","Asia/Jerusalem","Asia/Karachi","Asia/Kolkata","Asia/Manila","Asia/Riyadh","Asia/Seoul","Asia/Shanghai","Asia/Singapore","Asia/Tehran","Asia/Tokyo","Australia/Adelaide","Australia/Brisbane","Australia/Darwin","Australia/Melbourne","Australia/Perth","Australia/Sydney","Europe/Amsterdam","Europe/Athens","Europe/Berlin","Europe/Brussels","Europe/Dublin","Europe/Helsinki","Europe/Istanbul","Europe/Lisbon","Europe/London","Europe/Madrid","Europe/Moscow","Europe/Paris","Europe/Prague","Europe/Rome","Europe/Stockholm","Europe/Vienna","Europe/Warsaw","Europe/Zurich","Pacific/Auckland","Pacific/Fiji","Pacific/Guam","Pacific/Honolulu","Pacific/Tongatapu" ];
+let ALL_ZONES = [];
+const elStatus = document.getElementById('apiStatus');
+
+function initApp() {
+    ALL_ZONES = RAW_ZONES.map(zone => {
+        try { new Intl.DateTimeFormat('en-US', { timeZone: zone }); return { zone: zone, name: zone.split('/').pop().replace(/_/g, ' ') }; } 
+        catch (e) { return null; }
+    }).filter(z => z !== null);
+    elStatus.innerText = "🟢"; update();
+}
+
+function getNext420(zoneObj) {
+    try {
+        const now = new Date();
+        const f = new Intl.DateTimeFormat('en-US', { timeZone: zoneObj.zone, hour12: false, hour:'numeric', minute:'numeric', second:'numeric' });
+        const p = {}; f.formatToParts(now).forEach(({type, value}) => p[type] = parseInt(value));
+        const cur = p.hour * 3600 + p.minute * 60 + p.second;
+        const amTarget = 4 * 3600 + 20 * 60; 
+        const pmTarget = 16 * 3600 + 20 * 60;
+        
+        let secToAm = amTarget - cur; 
+        if(secToAm < 0) secToAm += 86400; 
+        
+        let secToPm = pmTarget - cur; 
+        if(secToPm < 0) secToPm += 86400;
+        
+        let min = Math.min(secToAm, secToPm);
+        const ms = now.getMilliseconds();
+        const absTime = now.getTime() + (min * 1000) - ms;
+        return { absTime, name: zoneObj.name, isPm: (min === secToPm) };
+    } catch(e) { return null; }
+}
+
+let audioCtx, customBuffer, isMuted = false;
+function initAudio() { if(!audioCtx) audioCtx = new (window.AudioContext||window.webkitAudioContext)(); }
+const elVol = document.getElementById('volumeSlider');
+const elSrc = document.getElementById('soundSource');
+const elFile = document.getElementById('audioFileInput');
+
+elSrc.addEventListener('change', (e) => elFile.style.display = (e.target.value==='file')?'inline':'none');
+elFile.addEventListener('change', async (e) => { 
+    if(e.target.files.length) { initAudio(); customBuffer = await audioCtx.decodeAudioData(await e.target.files[0].arrayBuffer()); } 
+});
+
+function triggerWizard() {
+    if(isMuted) return;
+    const vol = parseFloat(elVol.value);
+    if(elSrc.value==='file' && customBuffer) {
+        initAudio(); const s = audioCtx.createBufferSource(); s.buffer=customBuffer; 
+        const g = audioCtx.createGain(); g.gain.value=vol; s.connect(g); g.connect(audioCtx.destination); s.start();
+    } else {
+        const a = new Audio("https://www.myinstants.com/media/sounds/its-wizard-time.mp3"); a.volume=vol; a.play().catch(()=>{});
+    }
+    const btn = document.getElementById('wizardBtn'); btn.classList.add('active-state');
+    setTimeout(() => btn.classList.remove('active-state'), 1000);
+    setTimeout(() => {
+        document.body.classList.add('fireball-active');
+        setTimeout(() => document.body.classList.remove('fireball-active'), 500);
+    }, 3884);
+}
+
+function triggerBong() {
+    if(isMuted) return;
+    const vol = parseFloat(elVol.value);
+    const u = "https://www.myinstants.com/media/sounds/bong-rip.mp3";
+    new Audio(u).play(); new Audio(u).play(); 
+    const btn = document.getElementById('bongBtn'); btn.style.transform='scale(0.95)';
+    setTimeout(()=>btn.style.transform='scale(1)', 150);
+}
+
+document.getElementById('wizardBtn').addEventListener('click', triggerWizard);
+document.getElementById('bongBtn').addEventListener('click', triggerBong);
+document.getElementById('toggleMuteBtn').addEventListener('click', function() { isMuted=!isMuted; this.innerText=isMuted?"Unmute":"Mute"; });
+document.getElementById('toggleQueueBtn').addEventListener('click', ()=>document.getElementById('queueOverlay').classList.toggle('active'));
+
+const elH=document.getElementById('c-hours'), elM=document.getElementById('c-mins'), elS=document.getElementById('c-secs'), elMs=document.getElementById('c-ms');
+const elReg=document.getElementById('targetRegions'), elBadge=document.getElementById('meridiemBadge');
+let lastTrig = 0;
+
+function pad(n){return n.toString().padStart(2,'0');}
+
+function update() {
+    if(!ALL_ZONES.length) return;
+    const now = Date.now();
+    const evs = ALL_ZONES.map(getNext420).filter(e=>e).sort((a,b)=>a.absTime-b.absTime);
+    
+    const nextT = evs[0].absTime;
+    const group = evs.filter(e => Math.abs(e.absTime - nextT) < 1000);
+    
+    let diff = nextT - now; 
+    
+    if(diff <= 0 && diff > -1000 && (now-lastTrig > 8000)) { 
+        triggerWizard(); 
+        lastTrig = now; 
+    }
+    
+    if(diff < 0) diff = 0;
+
+    const secs = Math.floor(diff/1000);
+    elH.innerText = pad(Math.floor(secs/3600));
+    elM.innerText = pad(Math.floor((secs%3600)/60));
+    elS.innerText = pad(secs%60);
+    elMs.innerText = "."+pad(Math.floor((diff%1000)/10));
+    
+    const names = group.map(g=>g.name);
+    elReg.innerText = names.slice(0,4).join(', ') + (names.length>4 ? ' & others' : '');
+    elBadge.innerText = group[0].isPm ? "PM" : "AM";
+    
+    if(now%60 < 2) { 
+        const ql = document.getElementById('queueList'); ql.innerHTML='';
+        evs.slice(0,10).forEach(e => {
+             const d = document.createElement('div'); d.className='q-item';
+             const m = Math.ceil((e.absTime-now)/60000);
+             d.innerHTML = `<span>${e.name}</span><span style="color:#4ade80">${m}m</span>`;
+             ql.appendChild(d);
+        });
+    }
+    requestAnimationFrame(update);
+}
+initApp();
+</script>
+</body>
+</html>
